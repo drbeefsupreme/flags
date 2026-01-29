@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ley Line Pentagram</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="game-container">
+        <h1>Ley Line Pentagram</h1>
+        <p class="instructions">Place 5 flags to form a pentagram and summon the crystal!</p>
+        <div id="status">Flags: <span id="flag-count">0</span>/5</div>
+        <canvas id="game-canvas"></canvas>
+        <button id="reset-btn">Reset Game</button>
+        <div id="win-message" class="hidden">
+            <h2>You summoned the crystal!</h2>
+        </div>
+    </div>
+    <script src="game.js"></script>
+</body>
+</html>
