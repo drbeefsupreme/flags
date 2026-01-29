@@ -9,12 +9,19 @@
 <body>
     <div id="game-container">
         <h1>Ley Line Pentagram</h1>
-        <p class="instructions">Place 5 flags to form a pentagram and summon the crystal!</p>
-        <div id="status">Flags: <span id="flag-count">0</span>/5</div>
+        <p class="instructions">
+            Place flags to capture drifting focus points with pentagrams!<br>
+            <span class="hint">Click to place | Drag to move | Right-click to remove</span>
+        </p>
+        <div id="status">
+            <span>Flags: <span id="flag-count">0</span>/25</span>
+            <span class="cmi">CMI: <span id="cmi-value">0.00</span></span>
+            <span>Crystals: <span id="crystal-count">0</span></span>
+        </div>
         <canvas id="game-canvas"></canvas>
-        <button id="reset-btn">Reset Game</button>
-        <div id="win-message" class="hidden">
-            <h2>You summoned the crystal!</h2>
+        <div id="controls">
+            <button id="reset-btn">Reset Game</button>
+            <button id="debug-btn">Debug Mode</button>
         </div>
     </div>
     <script src="game.js"></script>

@@ -1,8 +1,10 @@
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
 const flagCountEl = document.getElementById('flag-count');
-const winMessage = document.getElementById('win-message');
+const cmiValueEl = document.getElementById('cmi-value');
+const crystalCountEl = document.getElementById('crystal-count');
 const resetBtn = document.getElementById('reset-btn');
+const debugBtn = document.getElementById('debug-btn');
 
 // Canvas setup
 const CANVAS_WIDTH = 800;
@@ -14,49 +16,317 @@ canvas.height = CANVAS_HEIGHT;
 let gameState = {
     flags: [],
     ley_lines: [],
-    won: false,
-    crystal_position: null
+    focus_points: [],
+    crystals: [],
+    cmi: 0,
+    debug_mode: false
 };
 
+// Interaction state
+let draggingFlag = null;
+let mousePos = { x: 0, y: 0 };
+
 // Animation state
-let crystalGlow = 0;
 let animationFrame = 0;
+
+// Campground decorations (static, generated once)
+let campgroundItems = [];
+
+// Initialize campground decorations
+function initCampground() {
+    campgroundItems = [];
+
+    // Tents
+    const tentPositions = [
+        { x: 80, y: 120 }, { x: 700, y: 100 }, { x: 650, y: 480 },
+        { x: 100, y: 450 }, { x: 400, y: 80 }
+    ];
+    tentPositions.forEach(pos => {
+        campgroundItems.push({ type: 'tent', ...pos, color: randomTentColor() });
+    });
+
+    // Camping chairs
+    const chairPositions = [
+        { x: 150, y: 200 }, { x: 620, y: 180 }, { x: 180, y: 380 },
+        { x: 580, y: 420 }, { x: 350, y: 520 }
+    ];
+    chairPositions.forEach(pos => {
+        campgroundItems.push({ type: 'chair', ...pos, rotation: Math.random() * Math.PI * 2 });
+    });
+
+    // Campfires
+    campgroundItems.push({ type: 'campfire', x: 200, y: 300 });
+    campgroundItems.push({ type: 'campfire', x: 550, y: 350 });
+
+    // Trees
+    const treePositions = [
+        { x: 30, y: 50 }, { x: 770, y: 40 }, { x: 20, y: 550 },
+        { x: 750, y: 560 }, { x: 400, y: 30 }
+    ];
+    treePositions.forEach(pos => {
+        campgroundItems.push({ type: 'tree', ...pos, size: 0.8 + Math.random() * 0.4 });
+    });
+
+    // Coolers
+    campgroundItems.push({ type: 'cooler', x: 130, y: 150 });
+    campgroundItems.push({ type: 'cooler', x: 660, y: 140 });
+}
+
+function randomTentColor() {
+    const colors = ['#e07b39', '#3b82f6', '#22c55e', '#f59e0b', '#ec4899'];
+    return colors[Math.floor(Math.random() * colors.length)];
+}
 
 // Isometric projection helpers
 function toIso(x, y) {
-    // Simple isometric-like projection for visual effect
     const isoX = x;
-    const isoY = y * 0.8 + 50;
+    const isoY = y * 0.85 + 30;
     return { x: isoX, y: isoY };
 }
 
-// Draw the grass field
+// Draw the grass field with psychedelic effects
 function drawField() {
-    // Create gradient for grass
+    const psychedelicIntensity = Math.min(gameState.cmi / 3, 1); // Max at CMI 3
+
+    // Base grass gradient
     const gradient = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
-    gradient.addColorStop(0, '#2d5a27');
-    gradient.addColorStop(1, '#1a3d15');
+
+    if (psychedelicIntensity > 0) {
+        // Psychedelic colors shift over time
+        const hueShift = (animationFrame * 0.5) % 360;
+        const baseHue = 120 + psychedelicIntensity * 60 * Math.sin(hueShift * Math.PI / 180);
+        gradient.addColorStop(0, `hsl(${baseHue}, ${40 + psychedelicIntensity * 30}%, ${25 + psychedelicIntensity * 10}%)`);
+        gradient.addColorStop(1, `hsl(${baseHue - 20}, ${35 + psychedelicIntensity * 25}%, ${15 + psychedelicIntensity * 5}%)`);
+    } else {
+        gradient.addColorStop(0, '#2d5a27');
+        gradient.addColorStop(1, '#1a3d15');
+    }
 
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-    // Add grass texture
-    ctx.fillStyle = 'rgba(50, 100, 50, 0.3)';
-    for (let i = 0; i < 100; i++) {
-        const x = Math.random() * CANVAS_WIDTH;
-        const y = Math.random() * CANVAS_HEIGHT;
-        ctx.fillRect(x, y, 2, 8);
+    // Psychedelic patterns
+    if (psychedelicIntensity > 0.2) {
+        drawPsychedelicPatterns(psychedelicIntensity);
     }
+
+    // Grass texture
+    ctx.fillStyle = `rgba(50, 100, 50, ${0.3 - psychedelicIntensity * 0.2})`;
+    for (let i = 0; i < 80; i++) {
+        const x = (i * 37 + animationFrame * 0.1) % CANVAS_WIDTH;
+        const y = (i * 23) % CANVAS_HEIGHT;
+        ctx.fillRect(x, y, 2, 6 + Math.sin(i) * 2);
+    }
+}
+
+function drawPsychedelicPatterns(intensity) {
+    ctx.save();
+    ctx.globalAlpha = intensity * 0.15;
+
+    // Swirling circles
+    for (let i = 0; i < 5; i++) {
+        const cx = CANVAS_WIDTH / 2 + Math.cos(animationFrame * 0.02 + i) * 200;
+        const cy = CANVAS_HEIGHT / 2 + Math.sin(animationFrame * 0.015 + i * 1.5) * 150;
+        const radius = 100 + Math.sin(animationFrame * 0.03 + i) * 50;
+
+        const hue = (animationFrame + i * 60) % 360;
+        ctx.strokeStyle = `hsl(${hue}, 70%, 50%)`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+
+    // Wavy lines
+    if (intensity > 0.5) {
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 3; i++) {
+            ctx.strokeStyle = `hsla(${(animationFrame * 2 + i * 120) % 360}, 80%, 60%, ${intensity * 0.3})`;
+            ctx.beginPath();
+            for (let x = 0; x < CANVAS_WIDTH; x += 5) {
+                const y = CANVAS_HEIGHT / 2 + Math.sin((x + animationFrame * 2) * 0.02 + i) * (50 + i * 30);
+                if (x === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+        }
+    }
+
+    ctx.restore();
+}
+
+// Draw campground decorations
+function drawCampground() {
+    for (const item of campgroundItems) {
+        const iso = toIso(item.x, item.y);
+
+        switch (item.type) {
+            case 'tent':
+                drawTent(iso.x, iso.y, item.color);
+                break;
+            case 'chair':
+                drawChair(iso.x, iso.y, item.rotation);
+                break;
+            case 'campfire':
+                drawCampfire(iso.x, iso.y);
+                break;
+            case 'tree':
+                drawTree(iso.x, iso.y, item.size);
+                break;
+            case 'cooler':
+                drawCooler(iso.x, iso.y);
+                break;
+        }
+    }
+}
+
+function drawTent(x, y, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 35);
+    ctx.lineTo(x - 30, y);
+    ctx.lineTo(x + 30, y);
+    ctx.closePath();
+    ctx.fill();
+
+    // Door
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 10);
+    ctx.lineTo(x - 8, y);
+    ctx.lineTo(x + 8, y);
+    ctx.closePath();
+    ctx.fill();
+
+    // Outline
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 35);
+    ctx.lineTo(x - 30, y);
+    ctx.lineTo(x + 30, y);
+    ctx.closePath();
+    ctx.stroke();
+}
+
+function drawChair(x, y, rotation) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rotation);
+
+    // Seat
+    ctx.fillStyle = '#4a5568';
+    ctx.fillRect(-10, -5, 20, 12);
+
+    // Back
+    ctx.fillStyle = '#2d3748';
+    ctx.fillRect(-10, -15, 20, 12);
+
+    // Legs
+    ctx.strokeStyle = '#1a202c';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-8, 7);
+    ctx.lineTo(-10, 12);
+    ctx.moveTo(8, 7);
+    ctx.lineTo(10, 12);
+    ctx.stroke();
+
+    ctx.restore();
+}
+
+function drawCampfire(x, y) {
+    // Stones
+    ctx.fillStyle = '#555';
+    const stoneAngles = [0, 0.8, 1.6, 2.4, 3.2, 4.0, 4.8, 5.6];
+    stoneAngles.forEach(angle => {
+        const sx = x + Math.cos(angle) * 15;
+        const sy = y + Math.sin(angle) * 8;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, 6, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    // Logs
+    ctx.fillStyle = '#5c4033';
+    ctx.fillRect(x - 12, y - 3, 24, 6);
+    ctx.fillRect(x - 8, y - 6, 16, 5);
+
+    // Fire
+    const flicker = Math.sin(animationFrame * 0.3) * 3;
+    ctx.fillStyle = '#ff6b35';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 25 - flicker);
+    ctx.quadraticCurveTo(x - 10, y - 15, x - 8, y - 5);
+    ctx.quadraticCurveTo(x, y - 10, x + 8, y - 5);
+    ctx.quadraticCurveTo(x + 10, y - 15, x, y - 25 - flicker);
+    ctx.fill();
+
+    // Inner flame
+    ctx.fillStyle = '#ffd93d';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 18 - flicker * 0.5);
+    ctx.quadraticCurveTo(x - 5, y - 12, x - 4, y - 6);
+    ctx.quadraticCurveTo(x, y - 9, x + 4, y - 6);
+    ctx.quadraticCurveTo(x + 5, y - 12, x, y - 18 - flicker * 0.5);
+    ctx.fill();
+}
+
+function drawTree(x, y, size) {
+    const s = size;
+
+    // Trunk
+    ctx.fillStyle = '#5c4033';
+    ctx.fillRect(x - 5 * s, y - 20 * s, 10 * s, 25 * s);
+
+    // Foliage layers
+    ctx.fillStyle = '#228b22';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 60 * s);
+    ctx.lineTo(x - 25 * s, y - 20 * s);
+    ctx.lineTo(x + 25 * s, y - 20 * s);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#2e8b2e';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 45 * s);
+    ctx.lineTo(x - 20 * s, y - 15 * s);
+    ctx.lineTo(x + 20 * s, y - 15 * s);
+    ctx.closePath();
+    ctx.fill();
+}
+
+function drawCooler(x, y) {
+    // Body
+    ctx.fillStyle = '#3b82f6';
+    ctx.fillRect(x - 15, y - 12, 30, 18);
+
+    // Lid
+    ctx.fillStyle = '#60a5fa';
+    ctx.fillRect(x - 16, y - 16, 32, 6);
+
+    // Handle
+    ctx.strokeStyle = '#1e40af';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x - 10, y - 16);
+    ctx.lineTo(x - 10, y - 20);
+    ctx.lineTo(x + 10, y - 20);
+    ctx.lineTo(x + 10, y - 16);
+    ctx.stroke();
 }
 
 // Draw ley lines
 function drawLeyLines() {
     if (gameState.ley_lines.length === 0) return;
 
-    ctx.strokeStyle = gameState.won ? '#ffd700' : '#7b68ee';
-    ctx.lineWidth = gameState.won ? 4 : 2;
-    ctx.shadowColor = gameState.won ? '#ffd700' : '#9d4edd';
-    ctx.shadowBlur = gameState.won ? 20 : 10;
+    const hasCrystals = gameState.crystals.length > 0;
+
+    ctx.strokeStyle = hasCrystals ? '#9d4edd' : '#7b68ee';
+    ctx.lineWidth = hasCrystals ? 3 : 2;
+    ctx.shadowColor = hasCrystals ? '#9d4edd' : '#7b68ee';
+    ctx.shadowBlur = hasCrystals ? 15 : 8;
 
     for (const [a, b] of gameState.ley_lines) {
         const p1 = toIso(gameState.flags[a].x, gameState.flags[a].y);
@@ -77,18 +347,20 @@ function drawFlag(point, index) {
     const x = iso.x;
     const y = iso.y;
 
+    const isBeingDragged = draggingFlag === index;
+
     // Flag pole
     ctx.strokeStyle = '#8b4513';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = isBeingDragged ? 4 : 3;
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(x, y - 40);
     ctx.stroke();
 
     // Flag (yellow triangle)
-    ctx.fillStyle = '#ffd700';
+    ctx.fillStyle = isBeingDragged ? '#ffea00' : '#ffd700';
     ctx.shadowColor = '#ffd700';
-    ctx.shadowBlur = 5;
+    ctx.shadowBlur = isBeingDragged ? 15 : 5;
     ctx.beginPath();
     ctx.moveTo(x, y - 40);
     ctx.lineTo(x + 25, y - 32);
@@ -100,53 +372,92 @@ function drawFlag(point, index) {
     // Base
     ctx.fillStyle = '#654321';
     ctx.beginPath();
-    ctx.ellipse(x, y, 8, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y, isBeingDragged ? 10 : 8, isBeingDragged ? 5 : 4, 0, 0, Math.PI * 2);
     ctx.fill();
 }
 
-// Draw the crystal (when won)
-function drawCrystal() {
-    if (!gameState.won || !gameState.crystal_position) return;
+// Draw focus points (only in debug mode)
+function drawFocusPoints() {
+    if (!gameState.debug_mode) return;
 
-    const iso = toIso(gameState.crystal_position.x, gameState.crystal_position.y);
-    const x = iso.x;
-    const y = iso.y;
+    for (const fp of gameState.focus_points) {
+        const iso = toIso(fp.position.x, fp.position.y);
 
-    // Animated glow
-    crystalGlow = (Math.sin(animationFrame * 0.05) + 1) * 0.5;
+        ctx.globalAlpha = 0.7;
 
-    // Outer glow
-    const gradient = ctx.createRadialGradient(x, y - 20, 0, x, y - 20, 60);
-    gradient.addColorStop(0, `rgba(255, 215, 0, ${0.3 + crystalGlow * 0.3})`);
-    gradient.addColorStop(1, 'rgba(255, 215, 0, 0)');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(x - 60, y - 80, 120, 120);
+        if (fp.captured) {
+            ctx.fillStyle = '#00ff00';
+        } else {
+            ctx.fillStyle = '#ff00ff';
+        }
 
-    // Crystal body
-    ctx.fillStyle = '#e6e6fa';
-    ctx.shadowColor = '#ffd700';
-    ctx.shadowBlur = 30;
+        // Pulsing circle
+        const pulse = Math.sin(animationFrame * 0.1) * 3;
+        ctx.beginPath();
+        ctx.arc(iso.x, iso.y, 8 + pulse, 0, Math.PI * 2);
+        ctx.fill();
 
-    // Main crystal shape
-    ctx.beginPath();
-    ctx.moveTo(x, y - 50);          // Top point
-    ctx.lineTo(x - 15, y - 25);     // Upper left
-    ctx.lineTo(x - 10, y);          // Lower left
-    ctx.lineTo(x + 10, y);          // Lower right
-    ctx.lineTo(x + 15, y - 25);     // Upper right
-    ctx.closePath();
-    ctx.fill();
+        // Direction indicator (if moving)
+        if (!fp.captured) {
+            ctx.strokeStyle = '#ff00ff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(iso.x, iso.y);
+            ctx.lineTo(iso.x + fp.velocity.dx * 20, iso.y + fp.velocity.dy * 20 * 0.85);
+            ctx.stroke();
+        }
 
-    // Crystal highlight
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-    ctx.beginPath();
-    ctx.moveTo(x, y - 50);
-    ctx.lineTo(x - 8, y - 30);
-    ctx.lineTo(x, y - 35);
-    ctx.closePath();
-    ctx.fill();
+        ctx.globalAlpha = 1;
+    }
+}
 
-    ctx.shadowBlur = 0;
+// Draw crystals
+function drawCrystals() {
+    for (const crystal of gameState.crystals) {
+        const iso = toIso(crystal.position.x, crystal.position.y);
+        const x = iso.x;
+        const y = iso.y;
+
+        // Size based on regularity (0.5 to 1.5 scale)
+        const scale = 0.5 + crystal.size;
+
+        // Animated glow
+        const glowIntensity = (Math.sin(animationFrame * 0.05 + crystal.id) + 1) * 0.5;
+
+        // Outer glow
+        const gradient = ctx.createRadialGradient(x, y - 20 * scale, 0, x, y - 20 * scale, 60 * scale);
+        gradient.addColorStop(0, `rgba(255, 215, 0, ${0.3 + glowIntensity * 0.3})`);
+        gradient.addColorStop(0.5, `rgba(157, 78, 221, ${0.2 + glowIntensity * 0.2})`);
+        gradient.addColorStop(1, 'rgba(255, 215, 0, 0)');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(x - 60 * scale, y - 80 * scale, 120 * scale, 120 * scale);
+
+        // Crystal body
+        ctx.fillStyle = `hsl(${270 + glowIntensity * 30}, 70%, ${70 + glowIntensity * 15}%)`;
+        ctx.shadowColor = '#ffd700';
+        ctx.shadowBlur = 20 + glowIntensity * 20;
+
+        // Main crystal shape (scaled)
+        ctx.beginPath();
+        ctx.moveTo(x, y - 50 * scale);
+        ctx.lineTo(x - 15 * scale, y - 25 * scale);
+        ctx.lineTo(x - 10 * scale, y);
+        ctx.lineTo(x + 10 * scale, y);
+        ctx.lineTo(x + 15 * scale, y - 25 * scale);
+        ctx.closePath();
+        ctx.fill();
+
+        // Crystal highlight
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+        ctx.beginPath();
+        ctx.moveTo(x, y - 50 * scale);
+        ctx.lineTo(x - 8 * scale, y - 30 * scale);
+        ctx.lineTo(x, y - 35 * scale);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+    }
 }
 
 // Main render function
@@ -154,6 +465,7 @@ function render() {
     ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
     drawField();
+    drawCampground();
     drawLeyLines();
 
     // Draw flags
@@ -161,16 +473,13 @@ function render() {
         drawFlag(gameState.flags[i], i);
     }
 
-    drawCrystal();
+    drawCrystals();
+    drawFocusPoints();
 
     // Update UI
     flagCountEl.textContent = gameState.flags.length;
-
-    if (gameState.won) {
-        winMessage.classList.remove('hidden');
-    } else {
-        winMessage.classList.add('hidden');
-    }
+    cmiValueEl.textContent = gameState.cmi.toFixed(2);
+    crystalCountEl.textContent = gameState.crystals.length;
 
     animationFrame++;
     requestAnimationFrame(render);
@@ -178,16 +487,30 @@ function render() {
 
 // Convert canvas click to game coordinates
 function canvasToGame(canvasX, canvasY) {
-    // Reverse the isometric transform
-    const y = (canvasY - 50) / 0.8;
+    const y = (canvasY - 30) / 0.85;
     const x = canvasX;
     return { x, y };
+}
+
+// Find flag at position
+function findFlagAt(gameX, gameY) {
+    const threshold = 25;
+    for (let i = gameState.flags.length - 1; i >= 0; i--) {
+        const flag = gameState.flags[i];
+        const dx = flag.x - gameX;
+        const dy = flag.y - gameY;
+        if (Math.sqrt(dx * dx + dy * dy) < threshold) {
+            return i;
+        }
+    }
+    return -1;
 }
 
 // API calls
 async function fetchState() {
     const response = await fetch('/api/state');
     gameState = await response.json();
+    updateDebugButton();
 }
 
 async function placeFlag(x, y) {
@@ -199,6 +522,24 @@ async function placeFlag(x, y) {
     gameState = await response.json();
 }
 
+async function updateFlagPosition(index, x, y) {
+    const response = await fetch('/api/flag/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ index, x, y })
+    });
+    gameState = await response.json();
+}
+
+async function removeFlag(index) {
+    const response = await fetch('/api/flag/remove', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ index })
+    });
+    gameState = await response.json();
+}
+
 async function resetGame() {
     const response = await fetch('/api/reset', {
         method: 'POST'
@@ -206,24 +547,97 @@ async function resetGame() {
     gameState = await response.json();
 }
 
+async function gameTick() {
+    const response = await fetch('/api/tick', {
+        method: 'POST'
+    });
+    gameState = await response.json();
+}
+
+async function toggleDebug() {
+    const response = await fetch('/api/debug', {
+        method: 'POST'
+    });
+    gameState = await response.json();
+    updateDebugButton();
+}
+
+function updateDebugButton() {
+    if (gameState.debug_mode) {
+        debugBtn.classList.add('active');
+        debugBtn.textContent = 'Debug: ON';
+    } else {
+        debugBtn.classList.remove('active');
+        debugBtn.textContent = 'Debug Mode';
+    }
+}
+
 // Event listeners
-canvas.addEventListener('click', async (e) => {
-    if (gameState.won) return;
+canvas.addEventListener('mousedown', async (e) => {
+    if (e.button === 2) return; // Right click handled separately
 
     const rect = canvas.getBoundingClientRect();
     const canvasX = e.clientX - rect.left;
     const canvasY = e.clientY - rect.top;
     const { x, y } = canvasToGame(canvasX, canvasY);
 
-    await placeFlag(x, y);
+    const flagIndex = findFlagAt(x, y);
+    if (flagIndex >= 0) {
+        draggingFlag = flagIndex;
+    } else {
+        await placeFlag(x, y);
+    }
+});
+
+canvas.addEventListener('mousemove', async (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const canvasX = e.clientX - rect.left;
+    const canvasY = e.clientY - rect.top;
+    const { x, y } = canvasToGame(canvasX, canvasY);
+
+    mousePos = { x, y };
+
+    if (draggingFlag !== null) {
+        await updateFlagPosition(draggingFlag, x, y);
+    }
+});
+
+canvas.addEventListener('mouseup', () => {
+    draggingFlag = null;
+});
+
+canvas.addEventListener('mouseleave', () => {
+    draggingFlag = null;
+});
+
+canvas.addEventListener('contextmenu', async (e) => {
+    e.preventDefault();
+
+    const rect = canvas.getBoundingClientRect();
+    const canvasX = e.clientX - rect.left;
+    const canvasY = e.clientY - rect.top;
+    const { x, y } = canvasToGame(canvasX, canvasY);
+
+    const flagIndex = findFlagAt(x, y);
+    if (flagIndex >= 0) {
+        await removeFlag(flagIndex);
+    }
 });
 
 resetBtn.addEventListener('click', async () => {
     await resetGame();
 });
 
+debugBtn.addEventListener('click', async () => {
+    await toggleDebug();
+});
+
+// Game loop - tick every 50ms for focus point movement
+setInterval(gameTick, 50);
+
 // Initialize
 async function init() {
+    initCampground();
     await fetchState();
     render();
 }

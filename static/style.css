@@ -28,12 +28,29 @@ h1 {
 .instructions {
     color: #aaa;
     margin-bottom: 15px;
+    line-height: 1.6;
+}
+
+.hint {
+    font-size: 0.85em;
+    color: #777;
 }
 
 #status {
     font-size: 18px;
     margin-bottom: 10px;
-    color: #ffd700;
+    display: flex;
+    justify-content: center;
+    gap: 30px;
+}
+
+#status span {
+    color: #ccc;
+}
+
+.cmi {
+    color: #ffd700 !important;
+    font-weight: bold;
 }
 
 #game-canvas {
@@ -45,7 +62,13 @@ h1 {
     box-shadow: 0 0 20px rgba(157, 78, 221, 0.3);
 }
 
-#reset-btn {
+#controls {
+    display: flex;
+    justify-content: center;
+    gap: 15px;
+}
+
+#reset-btn, #debug-btn {
     background: #9d4edd;
     color: white;
     border: none;
@@ -56,42 +79,15 @@ h1 {
     transition: background 0.3s, transform 0.1s;
 }
 
-#reset-btn:hover {
+#reset-btn:hover, #debug-btn:hover {
     background: #7b2cbf;
 }
 
-#reset-btn:active {
+#reset-btn:active, #debug-btn:active {
     transform: scale(0.98);
 }
 
-#win-message {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    background: rgba(0, 0, 0, 0.9);
-    padding: 40px 60px;
-    border-radius: 15px;
-    border: 3px solid #ffd700;
-    box-shadow: 0 0 50px rgba(255, 215, 0, 0.5);
-    animation: pulse 2s infinite;
-}
-
-#win-message h2 {
-    color: #ffd700;
-    font-size: 28px;
-    text-shadow: 0 0 15px #ffd700;
-}
-
-.hidden {
-    display: none !important;
-}
-
-@keyframes pulse {
-    0%, 100% {
-        box-shadow: 0 0 50px rgba(255, 215, 0, 0.5);
-    }
-    50% {
-        box-shadow: 0 0 80px rgba(255, 215, 0, 0.8);
-    }
+#debug-btn.active {
+    background: #ff6b6b;
+    box-shadow: 0 0 10px rgba(255, 107, 107, 0.5);
 }
