@@ -70,6 +70,9 @@ function initCampground() {
     // Coolers
     campgroundItems.push({ type: 'cooler', x: 130, y: 150 });
     campgroundItems.push({ type: 'cooler', x: 660, y: 140 });
+
+    // Geodesic dome with big red crystal (centerpiece)
+    campgroundItems.push({ type: 'dome', x: 400, y: 300 });
 }
 
 function randomTentColor() {
@@ -175,6 +178,9 @@ function drawCampground() {
                 break;
             case 'cooler':
                 drawCooler(iso.x, iso.y);
+                break;
+            case 'dome':
+                drawGeodesicDome(iso.x, iso.y);
                 break;
         }
     }
@@ -315,6 +321,151 @@ function drawCooler(x, y) {
     ctx.lineTo(x + 10, y - 20);
     ctx.lineTo(x + 10, y - 16);
     ctx.stroke();
+}
+
+function drawGeodesicDome(x, y) {
+    const R = 55;
+    const H = 55;
+    const yS = 0.4;
+
+    // Generate ring vertices for the dome wireframe
+    function makeRing(count, rFrac, hFrac, offset) {
+        const verts = [];
+        const r = R * rFrac;
+        const squash = yS * (1 - hFrac * 0.4);
+        const cy = y - H * hFrac;
+        for (let i = 0; i < count; i++) {
+            const a = (i / count) * Math.PI * 2 + offset;
+            verts.push({
+                x: x + Math.cos(a) * r,
+                y: cy + Math.sin(a) * r * squash,
+                depth: Math.sin(a)
+            });
+        }
+        return verts;
+    }
+
+    const base = makeRing(10, 1.0, 0, 0);
+    const mid = makeRing(8, 0.72, 0.38, Math.PI / 8);
+    const top = makeRing(5, 0.38, 0.72, Math.PI / 10);
+    const apex = { x: x, y: y - H, depth: 0 };
+
+    ctx.save();
+    ctx.lineWidth = 1;
+
+    // Draw a wireframe edge with depth-based opacity
+    function edge(v1, v2) {
+        const d = (v1.depth + v2.depth) / 2;
+        const a = (0.2 + Math.max(0, d) * 0.4).toFixed(2);
+        ctx.strokeStyle = `rgba(160, 210, 250, ${a})`;
+        ctx.beginPath();
+        ctx.moveTo(v1.x, v1.y);
+        ctx.lineTo(v2.x, v2.y);
+        ctx.stroke();
+    }
+
+    // Draw ring edges
+    function ring(verts) {
+        for (let i = 0; i < verts.length; i++)
+            edge(verts[i], verts[(i + 1) % verts.length]);
+    }
+
+    // Triangulate between two rings
+    function connect(lower, upper) {
+        for (let i = 0; i < upper.length; i++) {
+            const li = Math.round((i / upper.length) * lower.length) % lower.length;
+            edge(upper[i], lower[li]);
+            edge(upper[i], lower[(li + 1) % lower.length]);
+        }
+    }
+
+    ring(base);
+    ring(mid);
+    ring(top);
+    connect(base, mid);
+    connect(mid, top);
+    for (const v of top) edge(v, apex);
+
+    // Base platform (subtle ground circle)
+    ctx.strokeStyle = 'rgba(160, 210, 250, 0.3)';
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.ellipse(x, y + 2, R + 5, (R + 5) * yS, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.restore();
+
+    // Big red crystal at the dome center
+    drawBigRedCrystal(x, y - H * 0.35);
+}
+
+function drawBigRedCrystal(x, y) {
+    const rot = animationFrame * 0.02;
+    const h = 30;
+    const w = 14;
+
+    // Project 4 vertical edges of a rotating square cross-section
+    const edges = [];
+    for (let i = 0; i < 4; i++) {
+        const a = rot + (i / 4) * Math.PI * 2;
+        edges.push({ px: Math.sin(a) * w, z: Math.cos(a) });
+    }
+    edges.sort((a, b) => a.z - b.z);
+
+    ctx.save();
+
+    // Pulsing red glow aura
+    const pulse = (Math.sin(animationFrame * 0.04) + 1) * 0.5;
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, 50);
+    glow.addColorStop(0, `rgba(255, 20, 20, ${(0.25 + pulse * 0.15).toFixed(2)})`);
+    glow.addColorStop(0.6, `rgba(200, 0, 0, ${(0.1 + pulse * 0.05).toFixed(2)})`);
+    glow.addColorStop(1, 'rgba(255, 0, 0, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - 50, y - 50, 100, 100);
+
+    ctx.shadowColor = '#ff2222';
+    ctx.shadowBlur = 20 + pulse * 15;
+
+    // Draw facets back-to-front for correct overlap
+    for (let i = 0; i < edges.length - 1; i++) {
+        const e1 = edges[i];
+        const e2 = edges[i + 1];
+        const avgZ = (e1.z + e2.z) / 2;
+        const brightness = avgZ * 0.3 + 0.5 + pulse * 0.15;
+        const r = Math.floor(Math.min(255, 100 + brightness * 155));
+        const g = Math.floor(Math.min(60, brightness * 30));
+        const b = Math.floor(Math.min(60, brightness * 30));
+        ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+
+        // Top pyramid facet
+        ctx.beginPath();
+        ctx.moveTo(x, y - h);
+        ctx.lineTo(x + e1.px, y);
+        ctx.lineTo(x + e2.px, y);
+        ctx.closePath();
+        ctx.fill();
+
+        // Bottom pyramid facet
+        ctx.beginPath();
+        ctx.moveTo(x, y + h);
+        ctx.lineTo(x + e1.px, y);
+        ctx.lineTo(x + e2.px, y);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    // Specular highlight that moves with rotation
+    ctx.fillStyle = `rgba(255, 150, 150, ${(0.25 + pulse * 0.15).toFixed(2)})`;
+    const hx = Math.sin(rot + 0.4) * w * 0.4;
+    ctx.beginPath();
+    ctx.moveTo(x + hx, y - h * 0.7);
+    ctx.lineTo(x + hx + w * 0.35, y - h * 0.15);
+    ctx.lineTo(x + hx, y + h * 0.1);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
 }
 
 // Draw ley lines
